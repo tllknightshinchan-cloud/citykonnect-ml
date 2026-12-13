@@ -139,6 +139,7 @@ def predict_demand():
         pred_mld = round(float(water_model.predict(water_in)[0]), 1)
         water_surge = round(((pred_mld - w["hist_water_mld"]) / w["hist_water_mld"]) * 100, 1)
         water_sev = "CRITICAL" if water_surge >= 20 else ("WARNING" if water_surge >= 10 else "NORMAL")
+        water_weather_note = f"Peak heat evaporation ({max_temp}°C)" if max_temp >= 35 else f"Seasonal baseline ({max_temp}°C)"
 
         alerts.append({
             "id": f"{w['ward_code']}-WATER",
@@ -146,7 +147,7 @@ def predict_demand():
             "ward": f"{w['ward_code']} — {w['ward_name']}",
             "severity": water_sev,
             "metric_label": f"{pred_mld} MLD Predicted ({'+' if water_surge >= 0 else ''}{water_surge}%)",
-            "driver": f"Heat evaporation ({max_temp}°C) + {w['expansion_growth_pct']}% new housing connections",
+            "driver": f"{water_weather_note} + {w['expansion_growth_pct']}% new housing connections",
             "action": (
                 f"Increase overhead reservoir pumping duration by {max(10, round(water_surge))}%"
                 if water_surge >= 10 else "Standard zonal valve distribution"
@@ -156,6 +157,11 @@ def predict_demand():
         # --- Department 3: Roads & Infrastructure ---
         road_risk = min(100, int((w["repeat_road_complaints"] * 4.5) + (total_rain * 1.3)))
         road_sev = "CRITICAL" if road_risk >= 70 else ("WARNING" if road_risk >= 45 else "NORMAL")
+        road_action = (
+            f"Dispatch pre-rain waterproofing crew & audit {w['contractor']}"
+            if total_rain >= 10 else
+            f"Schedule preventive pothole resurfacing & audit {w['contractor']} material compliance"
+        )
 
         alerts.append({
             "id": f"{w['ward_code']}-ROADS",
@@ -164,10 +170,7 @@ def predict_demand():
             "severity": road_sev,
             "metric_label": f"Degradation Risk: {road_risk}/100",
             "driver": f"{w['repeat_road_complaints']} repeat complaints ({w['contractor']}) + {total_rain} mm forecast rain",
-            "action": (
-                f"Dispatch pre-monsoon patching crew & audit {w['contractor']} material compliance"
-                if road_risk >= 45 else "Routine ward road patrol"
-            ),
+            "action": road_action if road_risk >= 45 else "Routine ward road patrol",
         })
 
     alerts.sort(key=lambda x: severity_rank.get(x["severity"], 3))
